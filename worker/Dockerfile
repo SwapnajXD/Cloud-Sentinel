@@ -1,4 +1,4 @@
-FROM python:3.11-slim
+FROM python:3.15-slim
 WORKDIR /app
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 MIGRATIONS_DIR=/app/migrations
 COPY worker/requirements.txt ./
