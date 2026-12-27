@@ -9,6 +9,7 @@ import time
 import unittest
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from multiprocessing import get_context
 from pathlib import Path
 from unittest.mock import patch
 
@@ -21,6 +22,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'worker'))
 import worker
 from demo_data import build_demo_reports, remove_reports, seed_reports
 from services.database import ensure_schema
+
+
+def claim_before_crash(dsn, sender):
+    """A separate process commits a short lease, then waits to be killed."""
+    worker.LEASE_SECONDS = 2  # Accelerate the disposable failure-recovery drill.
+    conn = psycopg2.connect(dsn, connect_timeout=5)
+    try:
+        sender.send(worker.claim_task(conn))
+        time.sleep(60)
+    finally:
+        conn.close()
+        sender.close()
 
 
 @unittest.skipUnless(os.getenv('TEST_DATABASE_URL'), 'TEST_DATABASE_URL is not configured')
@@ -123,6 +136,44 @@ class DatabaseIntegrationTests(unittest.TestCase):
             self.assertEqual(cursor.fetchone()[0], 1)
             cursor.execute('SELECT status,report_id FROM audit_tasks')
             self.assertEqual(cursor.fetchone(), ('partial', report_id))
+
+    def test_killed_worker_is_reclaimed_and_publishes_one_report(self):
+        self.enqueue()
+        context = get_context('spawn')
+        receiver, sender = context.Pipe(duplex=False)
+        process = context.Process(target=claim_before_crash, args=(self.dsn, sender))
+        process.start()
+        sender.close()
+        try:
+            self.assertTrue(receiver.poll(10), 'Worker did not claim the task in time')
+            old = receiver.recv()
+            self.assertIsNotNone(old)
+            self.assertEqual(old['attempts'], 1)
+        finally:
+            receiver.close()
+            if process.is_alive():
+                process.kill()
+            process.join(5)
+        self.assertFalse(process.is_alive())
+        self.assertNotEqual(process.exitcode, 0)
+
+        current = None
+        deadline = time.monotonic() + 10
+        while current is None and time.monotonic() < deadline:
+            current = worker.claim_task(self.conn)
+            if current is None:
+                time.sleep(0.2)
+        self.assertIsNotNone(current, 'Replacement worker did not recover the expired lease')
+        self.assertEqual(current['task_id'], old['task_id'])
+        self.assertEqual(current['attempts'], 2)
+        self.assertIsNone(worker.complete_task(self.conn, old, {'findings': []}))
+        report_id = worker.complete_task(self.conn, current, {'findings': []})
+        self.assertIsNotNone(report_id)
+        with self.conn.cursor() as cursor:
+            cursor.execute('SELECT status, attempts, report_id FROM audit_tasks')
+            self.assertEqual(cursor.fetchone(), ('done', 2, report_id))
+            cursor.execute('SELECT count(*) FROM audit_reports')
+            self.assertEqual(cursor.fetchone()[0], 1)
 
     def test_failed_report_insert_rolls_back_before_retry(self):
         self.enqueue()

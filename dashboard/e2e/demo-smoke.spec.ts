@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
-test('owner can inspect fictional report evidence across the console', async ({ page }) => {
+test('owner can inspect fictional report evidence across the console', async ({ page }, testInfo) => {
   await page.goto('/login');
   const submit = page.getByRole('button', { name: /Create owner account|Sign in to workspace/ });
   await expect(submit).toBeEnabled();
@@ -18,6 +18,7 @@ test('owner can inspect fictional report evidence across the console', async ({ 
   await page.reload();
   await expect(page.getByRole('status').filter({ hasText: 'No AWS account was scanned' }).first()).toBeVisible();
   await expect(page.getByRole('img', { name: /Security scores from oldest to newest/ })).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('portfolio-overview.png'), fullPage: true, animations: 'disabled' });
 
   await page.goto('/reports');
   await expect(page.getByText('Demo data · No AWS scan')).toHaveCount(2);
@@ -33,6 +34,7 @@ test('owner can inspect fictional report evidence across the console', async ({ 
   const controls = page.getByRole('table', { name: 'CIS controls' });
   await expect(controls.getByRole('row').filter({ hasText: 'Root account MFA' }).getByText('Pass')).toBeVisible();
   await expect(controls.getByRole('row').filter({ hasText: 'Restrict remote administration ingress' }).getByText('Fail')).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('portfolio-compliance.png'), fullPage: true, animations: 'disabled' });
   await controls.getByRole('link', { name: 'Administrative ingress open to the internet' }).click();
   await expect(page.getByRole('dialog').getByRole('heading', { name: 'Administrative ingress open to the internet' })).toBeVisible();
 
@@ -40,4 +42,5 @@ test('owner can inspect fictional report evidence across the console', async ({ 
   await page.getByRole('button', { name: 'Potential public administrative access path' }).click();
   await expect(page.getByRole('dialog').getByRole('heading', { name: 'Potential attack path' })).toBeVisible();
   await expect(page.getByRole('dialog').getByText(/Network ACLs/)).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('portfolio-attack-path.png'), fullPage: true, animations: 'disabled' });
 });

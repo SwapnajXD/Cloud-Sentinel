@@ -85,7 +85,10 @@ The dashboard displays request rate and errors, durable scan queue state,
 oldest ready job, live workers, mean request and scan durations, heartbeat age
 and database health. Prometheus resolves each worker through Docker DNS. Scale
 workers with `--scale worker=2` on the same Compose command to observe multiple
-targets without publishing each worker individually.
+targets without publishing each worker individually. The local deployment has
+been verified with two healthy worker scrape targets and two live database
+heartbeats. The PostgreSQL integration suite also kills a separate worker
+process after a committed claim and verifies fenced recovery.
 
 Use the same AWS credential setup described in [AWS](AWS.md) for real scans.
 For an offline demo, create the owner in the dashboard and seed fictional
@@ -98,8 +101,13 @@ reset when containers restart. Queue metrics are durable database gauges and
 include all retained jobs, including demo jobs. `ok` means the worker
 published a report, including partial reports. Prometheus alerts evaluate a
 missing gateway, database, worker or prolonged queue delay. Alert state is
-visible on the Prometheus Alerts page. Email delivery is provided separately
-by the optional AWS CloudWatch/SNS deployment.
+visible on the Prometheus Alerts page. The Grafana integration also supports
+seven managed alert rules routed to an existing Grafana notification contact
+point. Set `GRAFANA_ALERT_RECEIVER` to its name in `infra/.env` and run
+`python3 scripts/configure_grafana_alerts.py`. The helper creates a dedicated
+Cloud-Sentinel rule folder and checks each Prometheus query before creating or
+updating the rules. It preserves the existing shared notification routing.
+The optional AWS deployment also supports CloudWatch/SNS email delivery.
 
 The worker listens internally on port 9101. Metrics contain no report content,
 account IDs or credentials, and the application reverse proxy excludes

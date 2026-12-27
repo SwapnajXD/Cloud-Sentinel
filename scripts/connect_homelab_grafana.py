@@ -20,7 +20,7 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def settings():
+def read_settings():
     values = {}
     env_file = ROOT / 'infra/.env'
     if env_file.exists():
@@ -31,13 +31,26 @@ def settings():
             key, value = line.split('=', 1)
             values[key.strip()] = value.strip().strip('"\'')
     values.update(os.environ)
-    required = ('GRAFANA_URL', 'GRAFANA_API_TOKEN', 'PROMETHEUS_BIND_ADDRESS', 'PROMETHEUS_DATASOURCE_PASSWORD')
+    return values
+
+
+def grafana_connection(values):
+    required = ('GRAFANA_URL', 'GRAFANA_API_TOKEN')
     missing = [key for key in required if not values.get(key)]
     if missing:
         raise ValueError('Configure ' + ', '.join(missing) + ' in infra/.env.')
     grafana_url = urlsplit(values['GRAFANA_URL'])
     if grafana_url.scheme not in ('http', 'https') or not grafana_url.hostname or grafana_url.username or grafana_url.password or grafana_url.query or grafana_url.fragment:
         raise ValueError('GRAFANA_URL must be an HTTP(S) server URL without credentials or query parameters.')
+    return values['GRAFANA_URL'].rstrip('/'), values['GRAFANA_API_TOKEN']
+
+
+def settings():
+    values = read_settings()
+    base_url, token = grafana_connection(values)
+    missing = [key for key in ('PROMETHEUS_BIND_ADDRESS', 'PROMETHEUS_DATASOURCE_PASSWORD') if not values.get(key)]
+    if missing:
+        raise ValueError('Configure ' + ', '.join(missing) + ' in infra/.env.')
     address = values['PROMETHEUS_BIND_ADDRESS']
     if address in ('127.0.0.1', 'localhost', '0.0.0.0', '::', '::1'):
         raise ValueError('Use a private address reachable from your remote Grafana server.')
@@ -45,11 +58,10 @@ def settings():
     if not 1 <= port <= 65535:
         raise ValueError('PROMETHEUS_HOST_PORT must be a valid TCP port.')
     host = f'[{address}]' if ':' in address else address
-    return values['GRAFANA_URL'].rstrip('/'), values['GRAFANA_API_TOKEN'], f'http://{host}:{port}', values['PROMETHEUS_DATASOURCE_PASSWORD']
+    return base_url, token, f'http://{host}:{port}', values['PROMETHEUS_DATASOURCE_PASSWORD']
 
 
-def main():
-    base_url, token, prometheus_url, password = settings()
+def grafana_client(base_url, token, extra_headers=None):
     opener = build_opener(NoRedirect())
 
     def request(method, path, payload=None, allow_missing=False):
@@ -58,6 +70,7 @@ def main():
             'Authorization': 'Bearer ' + token,
             'Accept': 'application/json',
             'Content-Type': 'application/json',
+            **(extra_headers or {}),
         })
         try:
             with opener.open(req, timeout=15) as response:
@@ -70,6 +83,12 @@ def main():
         except URLError:
             raise RuntimeError('Could not reach Grafana. Check the private network connection and URL.') from None
 
+    return request
+
+
+def main():
+    base_url, token, prometheus_url, password = settings()
+    request = grafana_client(base_url, token)
     source_path = f'/api/datasources/uid/{DATASOURCE_UID}'
     existing_source = request('GET', source_path, allow_missing=True)
     if existing_source and (existing_source.get('name') != DATASOURCE_NAME or existing_source.get('type') != 'prometheus'):

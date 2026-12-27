@@ -73,7 +73,7 @@ AWS, browser interactions, or the full running Compose stack.
 ## CI and browser smoke test
 
 [GitHub Actions](../.github/workflows/ci.yml) runs both JavaScript test suites,
-typechecks, and builds, the worker unit suite, the seven PostgreSQL integration
+typechecks, and builds, the worker unit suite, the eight PostgreSQL integration
 tests, and a Chromium browser smoke test on every push and pull request. It uses
 ephemeral PostgreSQL and Redis service containers. No AWS credentials, Floci,
 homelab, or existing Cloud-Sentinel database is required.
@@ -81,7 +81,7 @@ homelab, or existing Cloud-Sentinel database is required.
 The browser test starts the built gateway and dashboard, creates the owner,
 seeds the [fictional demo reports](DEMO.md), then checks the overview trend,
 report export, CIS controls, finding links, and potential attack path. Failure
-screenshots, traces, and the Playwright report are uploaded by CI.
+screenshots, traces, and the Playwright report are uploaded by CI. Successful runs also retain portfolio screenshots of the fictional overview, compliance and attack-path screens.
 
 To run the browser test locally, provide a **dedicated, disposable** PostgreSQL
 database named `cloud_sentinel_e2e` and Redis on localhost ports 5432 and 6379.
@@ -111,3 +111,8 @@ Trivy before publishing. Python tests check the scan-role permission parity and
 worker telemetry; gateway tests verify database-backed metrics and error handling.
 See [DevOps deployment and operations](DEVOPS.md) for backup recovery drills and
 local deployment commands.
+
+The crash-recovery integration check starts a separate process that commits a
+short test lease, kills that process, and verifies that a replacement claim can
+complete exactly one report. The shortened lease applies only to the disposable
+test database.

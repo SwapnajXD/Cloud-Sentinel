@@ -113,6 +113,13 @@ jobs:
         run: npm exec --prefix dashboard -- playwright install --with-deps --only-shell chromium
       - name: Browser smoke test with fictional reports
         run: npm run test:e2e --prefix dashboard
+      - name: Retain fictional demo screenshots
+        uses: actions/upload-artifact@v5
+        with:
+          name: fictional-demo-screenshots
+          path: dashboard/test-results/**/portfolio-*.png
+          if-no-files-found: error
+          retention-days: 7
       - name: Upload browser failure details
         if: failure()
         uses: actions/upload-artifact@v5

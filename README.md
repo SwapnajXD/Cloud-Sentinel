@@ -1,5 +1,7 @@
 # Cloud-Sentinel
 
+[![CI](https://github.com/SwapnajXD/Cloud-Sentinel/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/SwapnajXD/Cloud-Sentinel/actions/workflows/ci.yml)
+
 A self-hosted, single-owner AWS security auditing console. A Node.js gateway
 records scan jobs in PostgreSQL, a Python worker inspects AWS configuration,
 and a Next.js dashboard presents scoped findings and reports.
@@ -43,6 +45,33 @@ the worker can recover queued work by polling PostgreSQL when Redis is unavailab
 Failed jobs remain in `audit_tasks`; the “dead-letter” API is a filtered,
 dismissible inspection view, not a separate queue or table.
 See [Architecture](docs/ARCHITECTURE.md) for leases, retries, and scheduling.
+
+## Delivery and observability
+
+```mermaid
+flowchart LR
+    Git[GitHub repository] --> CI[GitHub Actions]
+    CI --> Tests[Tests and browser smoke]
+    CI --> IaC[Terraform and Helm validation]
+    Tests --> Scan[Build and Trivy scan]
+    IaC --> Scan
+    Scan --> GHCR[GHCR release images]
+    GHCR --> Compose[Docker Compose / AWS EC2]
+    GHCR --> K8s[Helm / Kubernetes]
+    Compose --> Gateway[Gateway]
+    Compose --> Worker[Worker replicas]
+    Gateway --> PG[(PostgreSQL)]
+    Worker --> PG
+    Gateway --> Metrics[Prometheus]
+    Worker --> Metrics
+    Metrics --> Grafana[Grafana and alert rules]
+    PG --> Backup[Backup and recovery verification]
+```
+
+The CI pipeline builds and scans all three service images before allowing
+publication. The local observability deployment supports multiple worker
+replicas, and the database integration suite exercises abruptly terminated
+worker recovery with fenced leases and a single persisted report.
 
 ## Quick start
 
@@ -121,7 +150,8 @@ For a dashboard walkthrough without AWS or Floci, use the explicitly seeded
   images to GHCR.
 - Optional Prometheus collection and an importable Grafana dashboard provide
   operational visibility for request rates, queue depth, worker health and scan
-  duration. The dashboard uses an existing Grafana instance.
+  duration. The dashboard uses an existing Grafana instance with operational
+  alert rules and an existing notification contact point.
 - Terraform provisions an AWS EC2 deployment with SSM access, encrypted storage,
   IAM roles, CloudWatch logs and SNS alarms.
 - A Helm chart deploys Cloud-Sentinel to an existing Kubernetes cluster with
