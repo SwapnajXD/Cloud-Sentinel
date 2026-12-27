@@ -52,17 +52,17 @@ Resources:
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
-              # S3 - bucket inventory, encryption, and ACL checks.
-              # NOTE: Cloud-Sentinel currently checks public access via
-              # bucket ACLs only, not bucket policies - s3:GetBucketPolicy
-              # is intentionally not requested here since nothing uses it
-              # yet. Extending that check would need it added here too.
+              # S3 - bucket inventory, encryption and public-access evidence.
               - Sid: S3ReadOnly
                 Effect: Allow
                 Action:
                   - s3:ListAllMyBuckets
                   - s3:GetEncryptionConfiguration
                   - s3:GetBucketAcl
+                  - s3:GetBucketLocation
+                  - s3:GetBucketPublicAccessBlock
+                  - s3:GetAccountPublicAccessBlock
+                  - s3:GetBucketPolicyStatus
                 Resource: "*"
 
               # EC2 - running instances and security group rules.
@@ -82,6 +82,7 @@ Resources:
                   - iam:ListAccessKeys
                   - iam:GetAccessKeyLastUsed
                   - iam:GetAccountSummary
+                  - iam:GetLoginProfile
                 Resource: "*"
 
               # STS - only ever used to identify the calling identity for

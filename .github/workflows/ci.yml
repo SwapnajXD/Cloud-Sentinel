@@ -2,6 +2,8 @@ name: CI
 
 on:
   push:
+    branches: ['**']
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -43,6 +45,8 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: '22'
@@ -60,6 +64,10 @@ jobs:
           npm ci --prefix gateway
           npm ci --prefix dashboard
           python -m pip install -r worker/requirements.txt
+      - name: Audit production npm dependencies
+        run: |
+          npm audit --prefix gateway --omit=dev --audit-level=high
+          npm audit --prefix dashboard --omit=dev --audit-level=high
       - name: Gateway tests and build
         run: |
           npm test --prefix gateway
@@ -76,6 +84,31 @@ jobs:
         env:
           TEST_DATABASE_URL: postgresql://postgres:sentinel-test-only@127.0.0.1:5432/cloud_sentinel_e2e
         run: python tests/test_database.py
+      - name: Verify database backup and recovery
+        env:
+          COMPOSE_PROJECT_NAME: sentinel-ci-recovery
+          SENTINEL_COMPOSE_ENV_FILE: ${{ runner.temp }}/sentinel-recovery.env
+        run: |
+          printf 'JWT_SECRET=sentinel-disposable-ci-secret-12345678\nPOSTGRES_PASSWORD=sentinel-recovery-only\n' > "$SENTINEL_COMPOSE_ENV_FILE"
+          compose=(docker compose --env-file "$SENTINEL_COMPOSE_ENV_FILE" -f infra/docker-compose.yml)
+          cleanup() {
+            if [[ $? != 0 ]]; then "${compose[@]}" logs db; fi
+            "${compose[@]}" down -v --remove-orphans
+          }
+          trap cleanup EXIT
+          "${compose[@]}" up -d --wait --wait-timeout 180 db
+          psql=("${compose[@]}" exec -T db psql -U postgres -d cloud_sentinel -v ON_ERROR_STOP=1)
+          "${psql[@]}" -c 'CREATE TABLE schema_migrations (version TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())'
+          for migration in gateway/migrations/*.sql; do
+            "${psql[@]}" -1 < "$migration"
+            "${psql[@]}" -c "INSERT INTO schema_migrations(version) VALUES ('$(basename "$migration")')"
+          done
+          "${psql[@]}" <<'SQL'
+          INSERT INTO users(email,password) VALUES ('recovery@example.invalid','test-only');
+          INSERT INTO audit_reports(user_id,report) SELECT id,'{"demo":true}'::jsonb FROM users;
+          SQL
+          ./scripts/backup_database.sh "$RUNNER_TEMP/sentinel-recovery-backups"
+          ./scripts/verify_database_backup.sh "$RUNNER_TEMP"/sentinel-recovery-backups/*.dump
       - name: Install Chromium for browser smoke test
         run: npm exec --prefix dashboard -- playwright install --with-deps --only-shell chromium
       - name: Browser smoke test with fictional reports
@@ -89,3 +122,108 @@ jobs:
             dashboard/playwright-report/
             dashboard/test-results/
           if-no-files-found: ignore
+
+  infrastructure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@v3
+      - name: Terraform format and validation
+        working-directory: infra/terraform
+        run: |
+          terraform fmt -check -recursive
+          terraform init -backend=false -input=false
+          terraform validate
+      - uses: azure/setup-helm@v4
+      - name: Helm lint and rendering
+        run: |
+          helm lint infra/helm/cloud-sentinel --set existingSecret=sentinel-secrets --set image.tag=ci
+          helm template sentinel infra/helm/cloud-sentinel --set existingSecret=sentinel-secrets --set image.tag=ci > /tmp/sentinel-manifests.yml
+      - name: Validate Compose deployment combinations
+        env:
+          JWT_SECRET: ci-placeholder-only-not-deployable
+          POSTGRES_PASSWORD: ci-placeholder
+          IMAGE_TAG: ci
+          AWS_LOGS_GROUP: /cloud-sentinel/ci
+        run: |
+          docker compose --env-file /dev/null -f infra/docker-compose.yml -f infra/compose.monitoring.yml -f infra/compose.images.yml -f infra/compose.cloudwatch.yml config --quiet
+      - name: Validate backup and bootstrap shell scripts
+        run: |
+          bash -n scripts/backup_database.sh
+          bash -n scripts/verify_database_backup.sh
+          bash -n infra/terraform/bootstrap.sh
+      - name: Validate Prometheus configuration
+        run: |
+          docker run --rm --entrypoint /bin/promtool -v "$PWD/infra/monitoring:/etc/prometheus:ro" prom/prometheus:v3.15.0 check config /etc/prometheus/prometheus.yml
+      - name: Scan repository for leaked secrets
+        run: docker run --rm -v "$PWD:/src:ro" aquasec/trivy:0.70.0 fs --no-progress --timeout 10m --scanners secret --exit-code 1 /src
+      - name: Report infrastructure misconfigurations
+        run: docker run --rm -v "$PWD:/src:ro" aquasec/trivy:0.70.0 config --timeout 10m --severity HIGH,CRITICAL --exit-code 0 /src/infra
+
+  images:
+    needs: [verify, infrastructure]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [gateway, dashboard, worker]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build application image
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}/$SERVICE"
+          docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -f "$SERVICE/Dockerfile" -t "$image:$GITHUB_SHA" .
+          docker save "$image:$GITHUB_SHA" -o "$RUNNER_TEMP/sentinel-image.tar"
+      - name: Scan image for fixable high and critical vulnerabilities
+        run: |
+          docker run --rm -v "$RUNNER_TEMP/sentinel-image.tar:/scan/sentinel-image.tar:ro" aquasec/trivy:0.70.0 image --no-progress --timeout 10m --input /scan/sentinel-image.tar --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
+      - name: Retain verified image for release
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        uses: actions/upload-artifact@v5
+        with:
+          name: sentinel-image-${{ matrix.service }}
+          path: ${{ runner.temp }}/sentinel-image.tar
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+  publish:
+    needs: images
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: sentinel-image-*
+          path: ${{ runner.temp }}/sentinel-images
+      - name: Publish all verified images to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for service in gateway dashboard worker; do
+            docker load -i "$RUNNER_TEMP/sentinel-images/sentinel-image-$service/sentinel-image.tar"
+          done
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for service in gateway dashboard worker; do
+            image="ghcr.io/${GITHUB_REPOSITORY,,}/$service"
+            docker push "$image:$GITHUB_SHA"
+          done
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            for service in gateway dashboard worker; do
+              image="ghcr.io/${GITHUB_REPOSITORY,,}/$service"
+              docker tag "$image:$GITHUB_SHA" "$image:$GITHUB_REF_NAME"
+              docker push "$image:$GITHUB_REF_NAME"
+            done
+          fi

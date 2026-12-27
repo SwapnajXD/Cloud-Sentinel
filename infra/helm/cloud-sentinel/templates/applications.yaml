@@ -1,0 +1,117 @@
+{{- $root := . -}}
+{{- $name := include "sentinel.name" . -}}
+{{- $tag := required "image.tag must be a published commit SHA or release tag" .Values.image.tag -}}
+{{- range $component := list "gateway" "dashboard" "worker" }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}-{{ $component }}
+  labels:
+    {{- include "sentinel.labels" $root | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+spec:
+  replicas: {{ index $root.Values.replicas $component }}
+  selector:
+    matchLabels:
+      {{- include "sentinel.labels" $root | nindent 6 }}
+      app.kubernetes.io/component: {{ $component }}
+  template:
+    metadata:
+      labels:
+        {{- include "sentinel.labels" $root | nindent 8 }}
+        app.kubernetes.io/component: {{ $component }}
+    spec:
+      {{- if and (eq $component "worker") $root.Values.workerServiceAccount }}
+      serviceAccountName: {{ $root.Values.workerServiceAccount | quote }}
+      {{- else }}
+      automountServiceAccountToken: false
+      {{- end }}
+      {{- with $root.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: {{ $component }}
+          image: {{ printf "%s/%s:%s" $root.Values.image.repository $component $tag | quote }}
+          imagePullPolicy: {{ $root.Values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: {{ if eq $component "worker" }}10001{{ else }}1000{{ end }}
+            capabilities: {drop: [ALL]}
+          resources:
+            {{- toYaml (index $root.Values.resources $component) | nindent 12 }}
+          env:
+            {{- if eq $component "dashboard" }}
+            - name: BACKEND_URL
+              value: http://{{ $name }}-gateway:3000
+            {{- else }}
+            {{- include "sentinel.databaseEnv" $root | nindent 12 }}
+            {{- if eq $component "gateway" }}
+            - name: TRUST_PROXY
+              value: 'true'
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $root.Values.existingSecret | quote }}
+                  key: JWT_SECRET
+            {{- end }}
+            {{- end }}
+          {{- if and (eq $component "worker") $root.Values.awsCredentialsSecret }}
+          envFrom:
+            - secretRef:
+                name: {{ $root.Values.awsCredentialsSecret | quote }}
+          {{- end }}
+          {{- if eq $component "worker" }}
+          ports:
+            - {name: metrics, containerPort: 9101}
+          startupProbe:
+            exec: {command: [python, healthcheck.py]}
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            exec: {command: [python, healthcheck.py]}
+            periodSeconds: 15
+          livenessProbe:
+            exec: {command: [python, healthcheck.py]}
+            periodSeconds: 30
+            failureThreshold: 5
+          {{- else }}
+          ports:
+            - {name: http, containerPort: 3000}
+          startupProbe:
+            httpGet: {path: {{ if eq $component "gateway" }}/ready{{ else }}/login{{ end }}, port: http}
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: {{ if eq $component "gateway" }}/ready{{ else }}/login{{ end }}, port: http}
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: {port: http}
+            periodSeconds: 20
+          {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-{{ $component }}
+  labels:
+    {{- include "sentinel.labels" $root | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+spec:
+  {{- if eq $component "worker" }}
+  clusterIP: None
+  {{- end }}
+  selector:
+    {{- include "sentinel.labels" $root | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+  ports:
+    {{- if eq $component "worker" }}
+    - {name: metrics, port: 9101, targetPort: metrics}
+    {{- else }}
+    - {name: http, port: 3000, targetPort: http}
+    {{- end }}
+{{- end }}

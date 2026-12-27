@@ -1,0 +1,22 @@
+[
+  "ec2:DescribeInstances",
+  "ec2:DescribeSecurityGroups",
+  "iam:GetAccessKeyLastUsed",
+  "iam:GetAccountSummary",
+  "iam:GetLoginProfile",
+  "iam:ListAccessKeys",
+  "iam:ListMFADevices",
+  "iam:ListUsers",
+  "lambda:GetFunctionUrlConfig",
+  "lambda:GetPolicy",
+  "lambda:ListFunctions",
+  "rds:DescribeDBInstances",
+  "s3:GetAccountPublicAccessBlock",
+  "s3:GetBucketAcl",
+  "s3:GetBucketLocation",
+  "s3:GetBucketPolicyStatus",
+  "s3:GetBucketPublicAccessBlock",
+  "s3:GetEncryptionConfiguration",
+  "s3:ListAllMyBuckets",
+  "sts:GetCallerIdentity"
+]

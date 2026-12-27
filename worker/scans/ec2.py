@@ -63,18 +63,23 @@ def _classify_permission(perm):
     from_port = perm.get("FromPort")
     to_port = perm.get("ToPort")
 
-    # IpProtocol "-1" (or missing port bounds) means ALL protocols/ports.
-    if protocol == "-1" or (from_port is None and to_port is None):
+    # Only the explicit all-protocol value represents every protocol.
+    if protocol == "-1":
         return (
             "critical",
             "All ports and protocols allowed from the internet",
             "This security group allows every port and protocol from anywhere on the internet. This check does not verify end-to-end network reachability.",
         )
 
-    if from_port is None or to_port is None:
-        from_port = to_port = from_port if from_port is not None else to_port
+    if protocol not in ('tcp', '6', 'udp', '17') or from_port is None or to_port is None:
+        return (
+            'medium',
+            f'Protocol {protocol} ingress allowed from the internet',
+            f'This security group allows inbound traffic for protocol {protocol} from anywhere. End-to-end reachability was not tested.',
+        )
 
-    matched_risky = sorted(p for p in RISKY_PORTS if from_port <= p <= to_port)
+    is_tcp = protocol in ('tcp', '6')
+    matched_risky = sorted(p for p in RISKY_PORTS if is_tcp and from_port <= p <= to_port)
     if matched_risky:
         services = ", ".join(f"{RISKY_PORTS[p]} ({p})" for p in matched_risky)
         return (
@@ -91,7 +96,7 @@ def _classify_permission(perm):
             f"This security group allows inbound ports {from_port}-{to_port} from anywhere on the internet - unusually broad for a single rule. End-to-end reachability was not tested.",
         )
 
-    matched_web = sorted(p for p in WEB_PORTS if from_port <= p <= to_port)
+    matched_web = sorted(p for p in WEB_PORTS if is_tcp and from_port <= p <= to_port)
     if matched_web and from_port == to_port:
         return (
             "low",
@@ -114,15 +119,17 @@ def _classify_permission(perm):
 
 
 def check_open_security_groups(ec2_client):
-    """Flags security group rules open to the entire internet, with
-    severity AND title/description based on *which* ports are exposed -
-    SSH open to the world is not the same risk as a public web server's
-    port 443, and the finding should say so, not just "critical" either way."""
+    """Assess world-open ingress rules and record passing groups when absent.
+
+    Severity and descriptions reflect the actual exposed ports. Public web
+    ingress may be intentional; SSH and other administrative ports are riskier.
+    """
     findings = []
 
     response = {"SecurityGroups": inventory(ec2_client, "describe_security_groups", "SecurityGroups")}
 
     for sg in response.get("SecurityGroups", []):
+        group_findings = []
         for perm in sg.get("IpPermissions", []):
             world_cidrs = _open_to_world_cidrs(perm)
             if not world_cidrs:
@@ -133,13 +140,22 @@ def check_open_security_groups(ec2_client):
                 continue
 
             severity, title, description = classification
-            findings.append({
+            group_findings.append({
                 "type": "SecurityGroupOpen",
                 "rule": {"protocol": perm.get("IpProtocol"), "from_port": perm.get("FromPort"), "to_port": perm.get("ToPort"), "cidrs": sorted(world_cidrs)},
                 "resource": sg.get("GroupId"),
                 "severity": severity,
                 "title": title,
                 "details": f"{description} (open to {', '.join(world_cidrs)})",
+            })
+        findings.extend(group_findings)
+        if not group_findings:
+            findings.append({
+                "type": "SecurityGroupRestricted",
+                "resource": sg.get("GroupId"),
+                "severity": "good",
+                "title": "No world-open security group ingress",
+                "details": "No ingress rule allows 0.0.0.0/0 or ::/0. Other network exposure is outside this check.",
             })
 
     return findings
@@ -153,9 +169,14 @@ def scan(clients, region):
                               region=region, security_groups=instance['security_groups'], public_ip=instance['public_ip'])
                 for instance in list_running_ec2_instances(ec2)]
     def groups():
-        return [check(f['type'], 'EC2', f['resource'], 'FAIL', f['title'], f['details'],
-                              'Restrict ingress to trusted networks; review intended public services.', severity=f['severity'],
-                              region=region, identity=f['rule'], rule=f['rule'])
-                for f in check_open_security_groups(ec2)]
+        findings = []
+        for f in check_open_security_groups(ec2):
+            if f['type'] == 'SecurityGroupRestricted':
+                findings.append(check(f['type'], 'EC2', f['resource'], 'PASS', f['title'], f['details'], region=region))
+            else:
+                findings.append(check(f['type'], 'EC2', f['resource'], 'FAIL', f['title'], f['details'],
+                                      'Restrict ingress to trusted networks; review intended public services.', severity=f['severity'],
+                                      region=region, identity=f['rule'], rule=f['rule']))
+        return findings
     return (guarded('EC2InstanceInventory', 'EC2', 'instances', region, instances)
             + guarded('SecurityGroupInventory', 'EC2', 'security groups', region, groups))

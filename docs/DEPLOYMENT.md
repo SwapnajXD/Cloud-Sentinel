@@ -193,3 +193,6 @@ The default deployment is HTTP on loopback. For access beyond your machine,
 configure TLS and network access controls, keep secrets private, and back up
 PostgreSQL. A new `POSTGRES_PASSWORD` environment value does not change the
 password already stored in an initialized PostgreSQL volume.
+
+For published images, Terraform, Kubernetes, monitoring and scheduled backups,
+see [DevOps deployment and operations](DEVOPS.md).

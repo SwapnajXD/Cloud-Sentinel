@@ -8,7 +8,7 @@ check evidence. It does not modify AWS resources or invoke Lambda functions.
 | Service / module | Scope and checks |
 | --- | --- |
 | S3 (`worker/scans/s3.py`) | Account bucket inventory with each bucket's actual region; default encryption, effective account/bucket Block Public Access, policy-public status, and public ACL grants |
-| EC2 (`worker/scans/ec2.py`) | Selected region; running-instance inventory and security-group ingress rules, including public IPv4/IPv6 exposure |
+| EC2 (`worker/scans/ec2.py`) | Selected region; running-instance inventory and security-group ingress rules, including public IPv4/IPv6 exposure and explicit passing evidence for groups with no world-open ingress |
 | IAM (`worker/scans/iam.py`) | Account-wide root MFA, console-user MFA, and unused access keys; users without console passwords skip the console MFA check |
 | RDS (`worker/scans/rds.py`) | Selected region; DB instance public-accessibility flag and storage encryption |
 | Lambda (`worker/scans/lambda_checks.py`) | Selected region; public invoke policies, Function URL configuration and matching grants, and a maintained runtime-support catalog |
@@ -19,7 +19,7 @@ failures, and policy evidence that cannot be established produce `UNKNOWN`.
 A service failure does not discard evidence already collected from other services.
 
 These are configuration assessments. An open security-group rule or RDS public
-flag alone does not prove end-to-end reachability. S3 organization and access-point
+flag alone does not prove end-to-end reachability. The potential administrative exposure path uses matching IPv4 ingress and public IPv4 instance evidence. IPv6 rules are assessed individually. S3 organization and access-point
 controls are outside this assessment. Lambda conditional/deny policies may need
 manual review; unknown/custom runtimes are skipped. The runtime catalog is a
 maintained code snapshot, not a live AWS support feed.
@@ -66,18 +66,12 @@ The scan role needs read access for the SDK operations used by the selected
 modules. Inventory helpers paginate where supported. Review the modules alongside
 the role policy when updating scanners.
 
-**The bundled CloudFormation policy predates some current checks.** It does
-not yet include permissions for the S3 bucket-location, bucket/account Block
-Public Access, and bucket-policy-status reads, or the IAM login-profile read.
-Using it without additional permissions can produce partial reports. Its
-ACL-only comment is also outdated: the scanner now examines policy status.
-Update the role's read permissions for those operations before expecting
-complete evidence; the current template is not a complete permission contract.
-
-Existing policy sections cover S3 bucket inventory/encryption/ACLs, EC2 instance
-and security-group descriptions, IAM user/MFA/key inventory, STS identity,
-RDS descriptions, and Lambda inventory/URL/policy reads. Permission failures
-remain visible as unknown evidence in reports.
+The bundled CloudFormation role includes the S3 bucket-location, bucket and
+account Block Public Access, bucket-policy-status, and IAM login-profile reads
+used by the scanner. Apply the updated template to existing scan-role stacks.
+The Terraform optional direct-scan policy uses the same action list from
+`infra/terraform/scan-actions.json`. Permission failures remain visible as
+unknown evidence in reports. A regression test checks policy parity.
 
 ## Floci mode
 
@@ -130,6 +124,6 @@ adding duplicate score penalties.
 2. For a new service, register its scanner in `worker/services/audit.py`, add
    its client/service to `worker/worker.py`, and update the gateway service
    allowlist and dashboard scan selection/defaults.
-3. Update the connected-role policy for new SDK reads and document scope.
+3. Update the connected-role policy and Terraform `scan-actions.json` for new SDK reads and document scope.
 4. Add meaningful mocked coverage in `tests/test_worker.py`, especially for
    unavailable evidence, pagination, and policy ambiguity. Follow [Testing](TESTING.md).

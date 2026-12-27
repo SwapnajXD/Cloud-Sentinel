@@ -48,9 +48,10 @@ retry up to `MAX_TASK_RETRIES` times after the first attempt (default 3).
 Delay is `TASK_RETRY_DELAY_SECONDS * 2 ** (attempts - 1)`, capped at 300 seconds;
 the default initial delay is 5 seconds.
 
-Failed jobs are database rows with `status = 'error'`. The dead-letter API
-lists undismissed failures; dismissal sets `dismissed = true` and retains
-history. There is no authoritative Redis dead-letter queue.
+Failed jobs remain in `audit_tasks` with `status = 'error'`. The `/api/dead-letter`
+routes provide a filtered inspection view of up to 200 undismissed failures;
+dismissal sets `dismissed = true` and retains the row and history. There is no
+separate dead-letter queue or table.
 
 ## Scheduling and health
 
@@ -89,3 +90,14 @@ validate both the JWT and the continued existence of its account.
 The deployment binds to loopback by default. Connected AWS roles use AssumeRole
 with an External ID; role credentials remain in worker memory. Optional Gemini
 requests originate from the gateway, where the provider key is configured.
+
+## Operations and deployment
+
+Optional monitoring scrapes the gateway and worker directly. Gateway telemetry
+includes HTTP request counts and durations, PostgreSQL availability, durable
+queue state and worker heartbeat counts. Worker telemetry records attempt
+outcomes, durations and local heartbeat age. Prometheus uses a separate Compose overlay with internal gateway and worker metrics. An existing Grafana instance queries Prometheus over a configured private, authenticated endpoint. Terraform
+provisions an EC2 host with SSM access, a read-only scan-role trust path, and
+CloudWatch/SNS alarms. The Helm chart uses internal services, a persistent
+PostgreSQL StatefulSet and scalable worker Deployments. See
+[DevOps deployment and operations](DEVOPS.md) for workflows and limitations.

@@ -19,7 +19,8 @@ def find_compound_risks(findings):
         ports = rule.get('rule', {})
         lo, hi = ports.get('from_port'), ports.get('to_port')
         admin = ports.get('protocol') == '-1' or (ports.get('protocol') in ('tcp', '6') and lo is not None and hi is not None and any(lo <= p <= hi for p in (22, 3389)))
-        cidrs = sorted(set(ports.get('cidrs') or []) & {'0.0.0.0/0', '::/0'})
+        # Instance inventory currently records the public IPv4 address only.
+        cidrs = sorted(set(ports.get('cidrs') or []) & {'0.0.0.0/0'})
         if not admin or not cidrs:
             continue
         for instance in (f for f in findings if f['type'] == 'EC2Instance'):

@@ -20,6 +20,7 @@ import redis
 
 from services.database import ensure_schema
 from services.audit import build_audit_report
+from services.metrics import observe_attempt, start_metrics_server
 
 DATABASE_URL = os.getenv('DATABASE_URL', '')
 REDIS_URL = os.getenv('REDIS_URL', 'redis://localhost:6379')
@@ -317,6 +318,8 @@ def main():
         except Exception as error:
             log('startup_failed', reason=safe_error(error))
             time.sleep(5)
+    if os.getenv('METRICS_ENABLED') == 'true':
+        start_metrics_server(int(os.getenv('METRICS_PORT', '9101')))
     threading.Thread(target=maintenance, daemon=True).start()
     client = get_redis_client()
     log('worker_started', worker_id=WORKER_ID)
@@ -326,7 +329,9 @@ def main():
             try:
                 row = claim_task(conn)
                 if row:
-                    process_task(row, conn=conn)
+                    started = time.monotonic()
+                    result = process_task(row, conn=conn)
+                    observe_attempt(result['status'], time.monotonic() - started)
                     continue
             finally:
                 conn.close()

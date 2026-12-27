@@ -11,6 +11,7 @@ import { signToken, authenticateJWT, TokenPayload } from './lib/auth';
 import { ClientError, id, text, password, scanConfig, SERVICES } from './lib/validation';
 import { evaluatePolicy, parsePolicy, PolicyDocument } from './lib/policies';
 import { buildSarif } from './lib/exports';
+import { observeRequests, renderMetrics } from './lib/metrics';
 
 export { pool, initDb };
 declare global { namespace Express { interface Request { user?: TokenPayload } } }
@@ -18,6 +19,7 @@ export const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', process.env.TRUST_PROXY === 'true' ? 1 : false);
 app.use(helmet());
+if (process.env.METRICS_ENABLED === 'true') app.use(observeRequests);
 app.use(express.json({ limit: '1mb' }));
 const origins = (process.env.ALLOWED_ORIGIN || '').split(',').map(o => o.trim()).filter(Boolean);
 app.use(cors({ origin: origins.length ? origins : process.env.NODE_ENV !== 'production' }));
@@ -43,6 +45,11 @@ const credentials = (req: Request, registration = false) => {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ClientError('invalid email format');
   return { email, password: password(req.body.password, registration) };
 };
+if (process.env.METRICS_ENABLED === 'true') {
+  app.get('/metrics', route(async (_req, res) => {
+    res.set('Content-Type', 'text/plain; version=0.0.4; charset=utf-8').send(await renderMetrics());
+  }));
+}
 app.get('/api/setup', route(async (_req, res) => {
   const result = await pool.query('SELECT EXISTS(SELECT 1 FROM users) AS configured');
   res.json({ registration_open: !result.rows[0].configured, single_user: true });

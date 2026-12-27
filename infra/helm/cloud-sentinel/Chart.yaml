@@ -1,0 +1,6 @@
+apiVersion: v2
+name: cloud-sentinel
+description: Self-hosted AWS security assessment console
+version: 0.1.0
+appVersion: '0.2.0'
+type: application

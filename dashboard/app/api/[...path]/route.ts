@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
 export const dynamic = 'force-dynamic';
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:3000';
-async function proxy(request: Request, context: { params: { path: string[] } }) {
+async function proxy(request: Request, context: { params: Promise<{ path: string[] }> }) {
   const url = new URL(request.url);
-  const target = new URL(`/api/${context.params.path.map(encodeURIComponent).join('/')}`, BACKEND_URL);
+  const { path } = await context.params;
+  const target = new URL(`/api/${path.map(encodeURIComponent).join('/')}`, BACKEND_URL);
   target.search = url.search;
   // Forward only necessary headers; never trust client-supplied proxy headers.
   const headers = new Headers({ 'Content-Type': 'application/json' });

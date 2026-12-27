@@ -40,6 +40,8 @@ Browser → NGINX → Next.js dashboard
 
 PostgreSQL is the durable queue. Redis notifications reduce dispatch latency;
 the worker can recover queued work by polling PostgreSQL when Redis is unavailable.
+Failed jobs remain in `audit_tasks`; the “dead-letter” API is a filtered,
+dismissible inspection view, not a separate queue or table.
 See [Architecture](docs/ARCHITECTURE.md) for leases, retries, and scheduling.
 
 ## Quick start
@@ -112,6 +114,25 @@ against the fictional demo reports on every push and pull request.
 For a dashboard walkthrough without AWS or Floci, use the explicitly seeded
 [fictional demo reports](docs/DEMO.md).
 
+## DevOps deployment and monitoring
+
+- GitHub Actions validates application code, Terraform, Helm, Prometheus and
+  container images with Trivy. Verified main and release builds publish SHA-tagged
+  images to GHCR.
+- Optional Prometheus collection and an importable Grafana dashboard provide
+  operational visibility for request rates, queue depth, worker health and scan
+  duration. The dashboard uses an existing Grafana instance.
+- Terraform provisions an AWS EC2 deployment with SSM access, encrypted storage,
+  IAM roles, CloudWatch logs and SNS alarms.
+- A Helm chart deploys Cloud-Sentinel to an existing Kubernetes cluster with
+  persistent PostgreSQL, internal services, health probes and scalable workers.
+- PostgreSQL backup and restore-verification scripts and a systemd backup timer
+  support recovery drills.
+
+See [DevOps deployment and operations](docs/DEVOPS.md) for reproducible local
+and cloud walkthroughs, image publishing, monitoring, backups, and teardown.
+Cloud resources are created only by explicitly applying Terraform.
+
 ## Project structure
 
 ```text
@@ -119,10 +140,10 @@ Cloud-Sentinel/
 ├── dashboard/           # Next.js console and development API proxy
 ├── gateway/             # Express API and shared SQL migrations
 ├── worker/              # Python worker, scan modules, report services
-├── scripts/             # Private owner password recovery
+├── scripts/             # Owner recovery, database backups and verification
 ├── tests/               # Gateway, worker, recovery, and database tests
 ├── nginx/               # Reverse proxy configuration
-├── infra/               # Compose files, environment example, IAM templates
+├── infra/               # Compose, Terraform, Helm, monitoring and IAM templates
 ├── docs/
 ├── start.sh             # Container launch and explicit credential refresh
 └── dev.sh               # Local gateway, worker, and dashboard processes
@@ -136,6 +157,7 @@ Cloud-Sentinel/
 - [AWS checks and connections](docs/AWS.md)
 - [Database and migrations](docs/DATABASE.md)
 - [Deployment and password recovery](docs/DEPLOYMENT.md)
+- [DevOps deployment and operations](docs/DEVOPS.md)
 - [Testing](docs/TESTING.md)
 - [Offline demo data](docs/DEMO.md)
 - [Troubleshooting](docs/TROUBLESHOOTING.md)

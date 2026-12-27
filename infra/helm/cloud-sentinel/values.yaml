@@ -1,0 +1,46 @@
+image:
+  repository: ghcr.io/swapnajxd/cloud-sentinel
+  # A verified commit SHA or release tag published by CI.
+  tag: ''
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+# An existing Secret containing JWT_SECRET and POSTGRES_PASSWORD.
+existingSecret: ''
+# Optional existing Secret containing AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY,
+# and AWS_SESSION_TOKEN. Workload identity is preferred for cloud clusters.
+awsCredentialsSecret: ''
+workerServiceAccount: ''
+awsRegion: us-east-1
+flociEndpoint: ''
+metricsEnabled: true
+replicas:
+  gateway: 1
+  dashboard: 1
+  worker: 1
+postgres:
+  image: postgres:15-alpine
+  storage: 5Gi
+  storageClass: ''
+redis:
+  image: redis:7-alpine
+proxy:
+  image: nginxinc/nginx-unprivileged:stable-alpine
+resources:
+  gateway:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {memory: 512Mi}
+  dashboard:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {memory: 512Mi}
+  worker:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {memory: 512Mi}
+  postgres:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {memory: 512Mi}
+  redis:
+    requests: {cpu: 50m, memory: 32Mi}
+    limits: {memory: 256Mi}
+  proxy:
+    requests: {cpu: 50m, memory: 32Mi}
+    limits: {memory: 128Mi}

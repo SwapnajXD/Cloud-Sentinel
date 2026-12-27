@@ -12,7 +12,7 @@ Turn the existing correlation rules into explicit paths through observed AWS con
 
 **Acceptance:** the supported EC2 path shows its internet source, security group, and affected instance; each step links to its source finding; unknown or absent evidence cannot create a path; aggregate risk does not double count source failures.
 
-**Complete (initial slice):** the EC2 SSH/RDP/all-protocol path is labeled *potential*, links to its stored evidence, and lists unverified network layers. It requires an explicit world-open CIDR and observed instance inventory. No end-to-end reachability or exploitability claim is made. Additional path types should be added only when the scanner has enough direct evidence to support their edges.
+**Complete (initial slice):** the EC2 SSH/RDP/all-protocol path is labeled *potential*, links to its stored evidence, and lists unverified network layers. It requires an explicit world-open IPv4 CIDR and observed instance inventory with a public IPv4 address. IPv6 ingress remains visible as an individual finding. No end-to-end reachability or exploitability claim is made. Additional path types should be added only when the scanner has enough direct evidence to support their edges.
 
 ## Priority 2 — Read-only policy-as-code
 

@@ -1,7 +1,7 @@
 .git
 **/.env
 **/.env.*
-.aws.env
+.aws.env*
 **/node_modules
 **/.venv
 **/__pycache__
@@ -13,3 +13,12 @@
 **/playwright-report
 .agents
 .codex
+**/.terraform
+**/*.tfstate*
+**/*.tfvars*
+**/backups
+**/*.dump
+.aws
+portfolio-export
+**/*.tfplan
+infra/monitoring/.prometheus-web.yml

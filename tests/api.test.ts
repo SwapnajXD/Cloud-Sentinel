@@ -251,3 +251,24 @@ describe('schema migrations', () => {
     await expect(initDb()).rejects.toThrow('DDL failed'); expect(mockConnectQuery).toHaveBeenLastCalledWith('ROLLBACK'); expect(mockRelease).toHaveBeenCalled();
   });
 });
+
+describe('Prometheus metrics', () => {
+  test('reports durable queue state with fixed status labels', async () => {
+    const { renderMetrics } = await import('../gateway/src/lib/metrics');
+    mockQuery.mockResolvedValueOnce({ rows: [{ status: 'queued', count: '3' }, { status: 'done', count: '5' }] });
+    mockQuery.mockResolvedValueOnce({ rows: [{ workers: '2', oldest: '42' }] });
+    const body = await renderMetrics();
+    expect(body).toContain('sentinel_gateway_postgres_up 1');
+    expect(body).toContain('sentinel_scan_jobs{status="queued"} 3');
+    expect(body).toContain('sentinel_scan_jobs{status="partial"} 0');
+    expect(body).toContain('sentinel_workers_alive 2');
+    expect(body).toContain('sentinel_oldest_ready_job_seconds 42');
+  });
+  test('reports database failure without leaking the error text', async () => {
+    const { renderMetrics } = await import('../gateway/src/lib/metrics');
+    mockQuery.mockRejectedValueOnce(new Error('private database connection details'));
+    const body = await renderMetrics();
+    expect(body).toContain('sentinel_gateway_postgres_up 0');
+    expect(body).not.toContain('private database connection details');
+  });
+});

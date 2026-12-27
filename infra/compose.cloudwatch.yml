@@ -1,0 +1,17 @@
+# Use on the Terraform EC2 instance after creating the log group and IAM role.
+x-cloudwatch-logging: &cloudwatch-logging
+  driver: awslogs
+  options:
+    awslogs-region: ${AWS_REGION:-us-east-1}
+    awslogs-group: ${AWS_LOGS_GROUP:?Set AWS_LOGS_GROUP from Terraform output}
+    awslogs-create-group: 'false'
+    tag: '{{.Name}}/{{.ID}}'
+    mode: non-blocking
+    max-buffer-size: 4m
+services:
+  gateway:
+    logging: *cloudwatch-logging
+  worker:
+    logging: *cloudwatch-logging
+  dashboard:
+    logging: *cloudwatch-logging

@@ -1,0 +1,8 @@
+# Published images are tagged with the Git commit SHA or release tag.
+services:
+  gateway:
+    image: ${IMAGE_REGISTRY:-ghcr.io/swapnajxd/cloud-sentinel}/gateway:${IMAGE_TAG:?Set IMAGE_TAG to a published commit SHA or release tag}
+  dashboard:
+    image: ${IMAGE_REGISTRY:-ghcr.io/swapnajxd/cloud-sentinel}/dashboard:${IMAGE_TAG:?Set IMAGE_TAG to a published commit SHA or release tag}
+  worker:
+    image: ${IMAGE_REGISTRY:-ghcr.io/swapnajxd/cloud-sentinel}/worker:${IMAGE_TAG:?Set IMAGE_TAG to a published commit SHA or release tag}

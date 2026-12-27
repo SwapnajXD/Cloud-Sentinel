@@ -101,3 +101,13 @@ npm run test:e2e --prefix dashboard
 Use a disposable database; the test reuses its test owner if run again. Playwright
 starts and stops the local gateway and dashboard on ports 43100 and 43101; it does
 not start PostgreSQL or Redis. The CI job creates those services automatically.
+
+## DevOps configuration checks
+
+CI also validates Terraform with the locked AWS provider, lints and renders the
+Helm chart, checks Prometheus configuration and alert rules, runs a disposable PostgreSQL backup and restore drill, reports infrastructure
+misconfigurations, scans for secrets, and scans built application images with
+Trivy before publishing. Python tests check the scan-role permission parity and
+worker telemetry; gateway tests verify database-backed metrics and error handling.
+See [DevOps deployment and operations](DEVOPS.md) for backup recovery drills and
+local deployment commands.

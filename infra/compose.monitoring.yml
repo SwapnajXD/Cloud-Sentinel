@@ -1,0 +1,20 @@
+services:
+  gateway:
+    environment:
+      METRICS_ENABLED: 'true'
+  worker:
+    environment:
+      METRICS_ENABLED: 'true'
+  prometheus:
+    image: prom/prometheus:v3.15.0
+    restart: unless-stopped
+    command: ['--config.file=/etc/prometheus/prometheus.yml', '--storage.tsdb.path=/prometheus', '--storage.tsdb.retention.time=15d', '--web.config.file=/etc/prometheus/web.yml']
+    ports: ["${PROMETHEUS_BIND_ADDRESS:-127.0.0.1}:${PROMETHEUS_HOST_PORT:-9090}:9090"]
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/rules.yml:/etc/prometheus/rules.yml:ro
+      - ${PROMETHEUS_WEB_CONFIG:-./monitoring/web.yml}:/etc/prometheus/web.yml:ro
+      - prometheus_data:/prometheus
+    networks: [sentinel]
+volumes:
+  prometheus_data:

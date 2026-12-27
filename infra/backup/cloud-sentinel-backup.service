@@ -1,0 +1,10 @@
+[Unit]
+Description=Create a Cloud-Sentinel PostgreSQL backup
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+UMask=0077
+WorkingDirectory=/opt/cloud-sentinel
+ExecStart=/opt/cloud-sentinel/scripts/backup_database.sh /var/backups/cloud-sentinel

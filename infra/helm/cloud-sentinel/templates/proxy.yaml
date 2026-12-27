@@ -1,0 +1,78 @@
+{{- $name := include "sentinel.name" . -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-proxy
+  labels:
+    {{- include "sentinel.labels" . | nindent 4 }}
+data:
+  default.conf: |
+    server {
+      listen 8080;
+      server_tokens off;
+      client_max_body_size 1m;
+      proxy_connect_timeout 5s;
+      proxy_read_timeout 30s;
+      proxy_set_header Host $host;
+      proxy_set_header X-Real-IP $remote_addr;
+      proxy_set_header X-Forwarded-For $remote_addr;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      location / { proxy_pass http://{{ $name }}-dashboard:3000; }
+      location /api/ { proxy_pass http://{{ $name }}-gateway:3000; }
+      location = /health { proxy_pass http://{{ $name }}-gateway:3000; }
+      location = /ready { proxy_pass http://{{ $name }}-gateway:3000; }
+      location = /metrics { return 404; }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}-proxy
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "sentinel.labels" . | nindent 6 }}
+      app.kubernetes.io/component: proxy
+  template:
+    metadata:
+      labels:
+        {{- include "sentinel.labels" . | nindent 8 }}
+        app.kubernetes.io/component: proxy
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: proxy
+          image: {{ .Values.proxy.image | quote }}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 101
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /ready, port: http}
+          livenessProbe:
+            tcpSocket: {port: http}
+          resources:
+            {{- toYaml .Values.resources.proxy | nindent 12 }}
+          volumeMounts:
+            - {name: config, mountPath: /etc/nginx/conf.d/default.conf, subPath: default.conf, readOnly: true}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $name }}-proxy
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-proxy
+spec:
+  selector:
+    {{- include "sentinel.labels" . | nindent 4 }}
+    app.kubernetes.io/component: proxy
+  ports:
+    - {name: http, port: 8080, targetPort: http}

@@ -1,0 +1,28 @@
+groups:
+  - name: cloud-sentinel
+    rules:
+      - alert: SentinelGatewayUnavailable
+        expr: up{job="gateway"} == 0 or absent(up{job="gateway"})
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: Gateway metrics unavailable}
+      - alert: SentinelDatabaseUnavailable
+        expr: sentinel_gateway_postgres_up == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: PostgreSQL unavailable to gateway}
+      - alert: SentinelNoWorkers
+        expr: sentinel_workers_alive == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: No live scan workers}
+      - alert: SentinelQueueDelayed
+        expr: sentinel_oldest_ready_job_seconds > 600
+        for: 5m
+        labels: {severity: warning}
+        annotations: {summary: A ready scan has waited over ten minutes}
+      - alert: SentinelWorkerStale
+        expr: sentinel_worker_heartbeat_age_seconds > 90 or up{job="worker"} == 0 or absent(up{job="worker"})
+        for: 2m
+        labels: {severity: warning}
+        annotations: {summary: Worker heartbeat or metrics unavailable}

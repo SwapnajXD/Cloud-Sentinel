@@ -350,6 +350,16 @@ class ScanTests(unittest.TestCase):
         self.assertEqual(next(f for f in rows if f['type'] == 'SecurityGroupOpen')['status'], 'FAIL')
         self.assertTrue(any(f['status'] == 'UNKNOWN' for f in rows))
 
+    def test_ec2_world_restricted_groups_produce_explicit_pass(self):
+        sdk = client(describe_instances={'Reservations': []}, describe_security_groups={'SecurityGroups': [
+            {'GroupId': 'sg-private', 'IpPermissions': [
+                {'IpProtocol': 'tcp', 'FromPort': 22, 'ToPort': 22, 'IpRanges': [{'CidrIp': '10.0.0.0/8'}]}]},
+            {'GroupId': 'sg-empty', 'IpPermissions': []}]})
+        rows = ec2.scan({'ec2': sdk}, 'eu-west-1')
+        self.assertEqual([(f['resource'], f['status']) for f in rows],
+                         [('sg-private', 'PASS'), ('sg-empty', 'PASS')])
+        self.assertTrue(all(f['type'] == 'SecurityGroupRestricted' for f in rows))
+
     def test_ec2_rules_have_distinct_stable_ids_and_port_severities(self):
         sdk = client(describe_instances={'Reservations': []}, describe_security_groups={'SecurityGroups': [
             {'GroupId': 'sg-1', 'IpPermissions': [
@@ -358,6 +368,16 @@ class ScanTests(unittest.TestCase):
         self.assertEqual(len({f['id'] for f in rows}), 2)
         self.assertEqual([f['severity'] for f in rows], ['critical', 'low'])
         self.assertEqual([f['id'] for f in rows], [f['id'] for f in ec2.scan({'ec2': sdk}, 'eu-west-1')])
+
+    def test_ec2_icmp_and_udp_are_not_classified_as_tcp_admin_ports(self):
+        for permission in [
+            {'IpProtocol': 'icmp', 'FromPort': -1, 'ToPort': -1},
+            {'IpProtocol': 'udp', 'FromPort': 22, 'ToPort': 22},
+        ]:
+            with self.subTest(permission=permission):
+                severity, title, _ = ec2._classify_permission(permission)
+                self.assertNotEqual(severity, 'critical')
+                self.assertNotIn('SSH', title)
 
     def test_rds_records_passes_and_failures(self):
         sdk = client(describe_db_instances={'DBInstances': [
@@ -462,6 +482,13 @@ class ReportTests(unittest.TestCase):
         instance['security_groups'] = ['sg-2']
         self.assertEqual(find_compound_risks([rule, instance]), [])
         instance.update(security_groups=['sg-1'], public_ip=None)
+        self.assertEqual(find_compound_risks([rule, instance]), [])
+
+    def test_ipv6_only_rule_cannot_create_ipv4_instance_path(self):
+        rule = finding('SecurityGroupOpen', resource='sg-1', category='EC2',
+                       rule={'protocol': 'tcp', 'from_port': 22, 'to_port': 22, 'cidrs': ['::/0']})
+        instance = finding('EC2Instance', 'SKIPPED', 'i-1', 'EC2',
+                           public_ip='192.0.2.1', security_groups=['sg-1'])
         self.assertEqual(find_compound_risks([rule, instance]), [])
 
     def test_potential_path_requires_explicit_world_cidr_and_known_inventory(self):
