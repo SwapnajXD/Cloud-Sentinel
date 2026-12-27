@@ -30,6 +30,20 @@ Scores cover observed checks only: start at 100 and deduct 15 per critical,
 Correlated findings do not add duplicate penalties. Selected checks map to
 CIS AWS Foundations Benchmark v1.4.0; this is not a complete benchmark assessment.
 
+## Console preview
+
+These screenshots come from the CI browser test with fictional assessment data.
+The demonstration uses saved reports with the scan worker offline.
+
+![Security overview with fictional assessments](docs/screenshots/overview.png)
+
+<details>
+<summary>Compliance evidence</summary>
+
+![Selected CIS controls and fictional findings](docs/screenshots/compliance.png)
+
+</details>
+
 ## Architecture
 
 ```text

@@ -292,7 +292,7 @@ app.get('/api/system', route(async (_req, res) => {
     template_url: process.env.CFN_TEMPLATE_URL || process.env.NEXT_PUBLIC_CFN_TEMPLATE_URL || '',
     trusted_principal_arn: process.env.TRUSTED_PRINCIPAL_ARN || process.env.NEXT_PUBLIC_TRUSTED_PRINCIPAL_ARN || '',
     retry_limit: Number(process.env.MAX_TASK_RETRIES || 3), scheduler_poll_seconds: Number(process.env.SCHEDULER_POLL_SECONDS || 30),
-    version: '0.2.0' });
+    version: '0.3.0' });
 }));
 app.use((_req, res) => { res.status(404).json({ error: 'route not found' }); });
 app.use((error: Error & { type?: string }, _req: Request, res: Response, _next: NextFunction) => {

@@ -38,9 +38,10 @@ test('owner can inspect fictional report evidence across the console', async ({ 
   await controls.getByRole('link', { name: 'Administrative ingress open to the internet' }).click();
   await expect(page.getByRole('dialog').getByRole('heading', { name: 'Administrative ingress open to the internet' })).toBeVisible();
 
+  await page.setViewportSize({ width: 1440, height: 1200 });
   await page.goto('/findings');
   await page.getByRole('button', { name: 'Potential public administrative access path' }).click();
   await expect(page.getByRole('dialog').getByRole('heading', { name: 'Potential attack path' })).toBeVisible();
   await expect(page.getByRole('dialog').getByText(/Network ACLs/)).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath('portfolio-attack-path.png'), fullPage: true, animations: 'disabled' });
+  await page.getByRole('dialog').screenshot({ path: testInfo.outputPath('portfolio-attack-path.png'), animations: 'disabled' });
 });
