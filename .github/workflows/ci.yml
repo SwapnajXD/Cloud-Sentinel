@@ -180,7 +180,9 @@ jobs:
           SERVICE: ${{ matrix.service }}
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}/$SERVICE"
-          docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -f "$SERVICE/Dockerfile" -t "$image:$GITHUB_SHA" .
+          docker buildx build --platform linux/amd64 --load --provenance=false --sbom=false \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            -f "$SERVICE/Dockerfile" -t "$image:$GITHUB_SHA" .
           docker save "$image:$GITHUB_SHA" -o "$RUNNER_TEMP/sentinel-image.tar"
       - name: Scan image for fixable high and critical vulnerabilities
         run: |
