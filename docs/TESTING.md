@@ -99,7 +99,7 @@ npm run test:e2e --prefix dashboard
 ```
 
 Use a disposable database; the test reuses its test owner if run again. Playwright
-starts and stops the local gateway and dashboard on ports 43100 and 43101; it does
+starts and stops the local gateway and dashboard on unused, automatically assigned ports; it does
 not start PostgreSQL or Redis. The CI job creates those services automatically.
 
 ## DevOps configuration checks
