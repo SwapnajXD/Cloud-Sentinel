@@ -10,8 +10,8 @@
 - SARIF 2.1.0 export is available from authenticated report endpoints and excludes passing findings from SARIF results.
 - Implemented CI gates for production npm advisories, Trivy secret and image scanning, and SHA-tagged GHCR image publishing after all three images pass. All three locally rebuilt application images had zero fixable HIGH/CRITICAL findings in the final Trivy scans, and the repository secret scan passed. The [GitHub Actions workflow](https://github.com/SwapnajXD/Cloud-Sentinel/actions/runs/52145126797) completed the application and infrastructure tests, browser smoke test, three image scans and GHCR publication.
 - Implemented gateway and worker Prometheus metrics, importable Grafana operations dashboard, queue-depth and health alert rules. Verified Prometheus configuration, live metrics in external Grafana, two healthy worker replicas and seven Grafana alert rules using an existing notification destination.
-- Authored and validated Terraform for an SSM-accessible EC2 host with encrypted storage, IAM, CloudWatch logs and SNS alerts.
-- Authored and linted a Helm chart for a persistent PostgreSQL deployment and horizontally scalable scan workers.
+- Provisioned and destroyed a temporary AWS EC2 lab with Terraform, verified SSM access, encrypted storage, CloudWatch log ingestion and a successful SNS alarm action. See the [AWS lab verification record](AWS-LAB.md) for the temporary lab configuration and evidence.
+- Deployed Cloud-Sentinel with Helm on a homelab Kubernetes cluster, verified six healthy pods, a bound PostgreSQL volume and successful gateway and dashboard health checks.
 - Implemented PostgreSQL backup, scratch-database restore verification, and a systemd daily backup timer. Verified a dump and restore containing a report using a disposable database.
 
 ## Needs work first
@@ -20,4 +20,3 @@
 - Add more CIS control mappings and validation before claiming full CIS benchmark coverage.
 - Add a separately persisted dead-letter queue/table only if a distinct DLQ is required; current failed-job routes inspect and dismiss `audit_tasks` rows.
 - Measure throughput under a representative large-account workload before claiming performance or production scale.
-- Verify a healthy Helm deployment on a test cluster and apply/destroy Terraform in a dedicated AWS lab before claiming cloud infrastructure deployment.

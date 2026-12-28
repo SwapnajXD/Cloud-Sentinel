@@ -154,6 +154,12 @@ alert_email        = ""
 enable_direct_scan = false
 ```
 
+On an AWS Free Tier-restricted account, check eligible instance types and
+their availability in the selected subnet's availability zone before applying.
+Customer-managed KMS keys require a minimum seven-day deletion window. For
+short-lived verification with no active or pending lab infrastructure, see
+the [AWS lab verification record](AWS-LAB.md).
+
 ```bash
 terraform -chdir=infra/terraform plan -out=sentinel.tfplan
 terraform -chdir=infra/terraform apply sentinel.tfplan
@@ -336,9 +342,10 @@ Worker AWS credentials and runtime configuration must be supplied separately.
    and observe the live-worker metric.
 4. Create and verify a PostgreSQL backup. Explain how the scratch restore avoids
    modifying the active application database.
-5. Show `terraform validate` and `helm lint`. If you have deployed the AWS lab,
-   demonstrate SSM port forwarding, CloudWatch logs and an SNS alarm, then
-   explain how you tear down the resources and recover from a verified backup.
+5. Show `terraform validate`, `helm lint`, the live homelab deployment, and
+   the [AWS lab verification record](AWS-LAB.md). Explain the EC2 SSM access,
+   CloudWatch-to-SNS alarm action, and Terraform teardown. An AWS lab can be
+   recreated in an authorized account if a live cloud demonstration is needed.
 
 The local Compose demonstration and configuration validation are sufficient to
 walk through the architecture without incurring AWS infrastructure charges.
