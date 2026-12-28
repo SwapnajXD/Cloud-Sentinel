@@ -1,0 +1,117 @@
+{
+  "description": "Selected and redacted AWS API response fields recovered after the temporary lab teardown on 2026-12-28.",
+  "region": "us-east-1",
+  "cloudtrail_instance_lifecycle": [
+    {
+      "event": "TerminateInstances",
+      "time_utc": "2026-12-28T15:47:10+00:00",
+      "region": "us-east-1",
+      "result": "Success"
+    },
+    {
+      "event": "RunInstances",
+      "time_utc": "2026-12-28T15:42:37+00:00",
+      "region": "us-east-1",
+      "result": "Success",
+      "instance_type": "c7i-flex.large",
+      "metadata_tokens": "required",
+      "root_volume": [
+        {
+          "volumeSize": 30,
+          "deleteOnTermination": true,
+          "volumeType": "gp3",
+          "encrypted": true
+        }
+      ]
+    }
+  ],
+  "ssm_run_command": {
+    "status": "Success",
+    "execution_start": "2026-12-28T15:43:23.621Z",
+    "execution_end": "2026-12-28T15:45:33.621Z",
+    "containers": [
+      {
+        "container": "cloud-sentinel-dashboard-1",
+        "image": "ghcr.io/swapnajxd/cloud-sentinel/dashboard:v0.3.0",
+        "health": "healthy"
+      },
+      {
+        "container": "cloud-sentinel-db-1",
+        "image": "postgres:15-alpine",
+        "health": "healthy"
+      },
+      {
+        "container": "cloud-sentinel-gateway-1",
+        "image": "ghcr.io/swapnajxd/cloud-sentinel/gateway:v0.3.0",
+        "health": "healthy"
+      },
+      {
+        "container": "cloud-sentinel-nginx-1",
+        "image": "nginx:stable-alpine",
+        "health": "healthy"
+      },
+      {
+        "container": "cloud-sentinel-redis-1",
+        "image": "redis:7-alpine",
+        "health": "healthy"
+      },
+      {
+        "container": "cloud-sentinel-worker-1",
+        "image": "ghcr.io/swapnajxd/cloud-sentinel/worker:v0.3.0",
+        "health": "healthy"
+      }
+    ],
+    "checks": [
+      "Docker Compose version v2.39.4",
+      "{\"status\":\"ready\"}",
+      "{\"status\":\"ok\",\"uptime\":92.12961346,\"checks\":{\"postgres\":\"ok\",\"redis\":\"ok\",\"worker\":\"ok\"}}",
+      "{\"status\":\"ok\",\"uptime\":92.136160842,\"checks\":{\"postgres\":\"ok\",\"redis\":\"ok\",\"worker\":\"ok\"}}",
+      "Dashboard HTTP 200",
+      "{\"registration_open\":true,\"single_user\":true}",
+      "Verified checkout: efcb745"
+    ]
+  },
+  "cloudwatch_alarm_action_history": [
+    {
+      "Time": "2026-12-28T15:46:37.360000+00:00",
+      "Summary": "Successfully executed action arn:aws:sns:us-east-1:<account-id redacted>:cloud-sentinel-lab-alerts"
+    }
+  ],
+  "post_teardown_checks": {
+    "checked_utc": "2026-12-28T15:58:04.855352+00:00",
+    "checks": [
+      {
+        "resource": "EC2 instance",
+        "result": "Terminated"
+      },
+      {
+        "resource": "VPC",
+        "result": "Not found",
+        "aws_error": "InvalidVpcID.NotFound"
+      },
+      {
+        "resource": "IAM instance role",
+        "result": "Not found",
+        "aws_error": "NoSuchEntity"
+      },
+      {
+        "resource": "IAM instance profile",
+        "result": "Not found",
+        "aws_error": "NoSuchEntity"
+      },
+      {
+        "resource": "SNS topic",
+        "result": "Not found",
+        "aws_error": "NotFound"
+      },
+      {
+        "resource": "CloudWatch log group",
+        "result": "No matching resources"
+      },
+      {
+        "resource": "CloudWatch alarms",
+        "result": "No matching resources"
+      }
+    ]
+  }
+}

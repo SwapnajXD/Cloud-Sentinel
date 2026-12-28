@@ -167,7 +167,8 @@ For a dashboard walkthrough without AWS or Floci, use the explicitly seeded
   duration. The dashboard uses an existing Grafana instance with operational
   alert rules and an existing notification contact point.
 - Terraform provisions an AWS EC2 deployment with SSM access, encrypted storage,
-  IAM roles, CloudWatch logs and SNS alarms. See the [verified AWS lab and teardown](docs/AWS-LAB.md).
+  IAM roles, CloudWatch logs and SNS alarms. See the [verified AWS lab and teardown](docs/AWS-LAB.md),
+  including [deployment evidence screenshots](docs/AWS-LAB.md#aws-evidence-screenshots).
 - A Helm chart deploys Cloud-Sentinel to an existing Kubernetes cluster with
   persistent PostgreSQL, internal services, health probes and scalable workers.
 - PostgreSQL backup and restore-verification scripts and a systemd backup timer

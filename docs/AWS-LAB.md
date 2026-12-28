@@ -65,6 +65,20 @@ no customer scan. The deployment also surfaced two SNS topic-policy defects
 that were corrected in Terraform: unsupported wildcard topic actions and
 missing unique statement IDs.
 
+## AWS evidence screenshots
+
+The following images were captured from rendered, redacted AWS CLI records
+recovered after teardown. CloudTrail, SSM Run Command and CloudWatch history
+preserved the original deployment events. The cleanup checks were queried
+again directly from the AWS APIs. See the [sanitized data](aws-lab-evidence.json)
+for the values used in these images.
+
+![AWS CloudTrail launch and termination events with encrypted disk and IMDSv2](screenshots/aws-ec2-lifecycle.png)
+
+![Historical SSM Run Command output showing six healthy containers and successful HTTP checks](screenshots/aws-ssm-verification.png)
+
+![Successful CloudWatch SNS alarm action and post-teardown AWS resource checks](screenshots/aws-cloudwatch-cleanup.png)
+
 ## Cleanup
 
 The saved destroy plan contained zero additions, zero changes and 19
